@@ -1,0 +1,17 @@
+/build/
+/dist/
+/.cache/
+/Source/Sensors/
+/vendor/
+*.zip
+*.icns
+*.app/
+*.appex/
+*.o
+*.log
+*.dSYM/
+*.xcuserstate
+*.xcuserdata/
+.DS_Store
+.env
+.env.*
