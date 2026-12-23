@@ -16,8 +16,16 @@ if [[ -e "$app" || -L "$app" ]]; then check_identity "$app"; fi
 prev=$(mktemp -d build/archive.XXXXXX)
 ditto "$src" "$prev/new.bundlebackup"
 if [[ -e "$app" ]];then
-  pid="$(pgrep -f '^/Applications/PowerSankey Widgets.app/Contents/MacOS/PowerSankeyWidgets( --background)?$' || :)"
-  if [[ -n "$pid" ]]; then kill -TERM "$pid"; sleep .45; fi
+  pid="$(pgrep -f '^/Applications/PowerSankey Widgets[.]app/Contents/MacOS/PowerSankey(Widgets|Live)( |$)' || :)"
+  if [[ -n "$pid" ]]; then
+    if [[ "$pid" == *$'\n'* ]]; then echo "Quit the running copies of PowerSankey Widgets and try again." >&2; exit 1; fi
+    kill -TERM "$pid"
+    for i in {1..30}; do
+      if ! kill -0 "$pid" 2>/dev/null; then break; fi
+      sleep .1
+    done
+    if kill -0 "$pid" 2>/dev/null; then echo "Please quit the existing app and try again." >&2; exit 1; fi
+  fi
   mv "$app" "$prev/previous.bundlebackup"
 fi
 if ! mv "$prev/new.bundlebackup" "$app";then
@@ -25,7 +33,7 @@ if ! mv "$prev/new.bundlebackup" "$app";then
   exit 1
 fi
 codesign --verify --deep --strict "$app"
-open "$app" --args --background
+open -g "$app" --args --background
 sleep 1
 pluginkit -a "$app/$ext"
 sleep 1

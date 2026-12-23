@@ -1,24 +1,11 @@
 import AppKit
-import WidgetKit
 import os
-
-func checkWidgets(){
-    WidgetCenter.shared.getCurrentConfigurations { result in
-        let log = Logger(subsystem:"io.github.rhodri-miao.PowerSankeyWidgets", category:"host")
-        switch result {
-        case .success(let widgets):
-            let view = widgets.map { "\($0.kind) \($0.family)" }.joined(separator:",")
-            log.notice("PowerSankey configurations: \(widgets.count,privacy:.public) \(view,privacy:.public)")
-        case .failure(let error):
-            log.error("WidgetCenter: \(String(describing:error),privacy:.public)")
-        }
-    }
-}
 import SwiftUI
 import ServiceManagement
 
 @MainActor
 final class Monitor:ObservableObject {
+    let refresh = RefreshHost()
     @Published var reading:Power?
     @Published var useBars=false
     @Published var login=SMAppService.mainApp.status == .enabled
@@ -28,6 +15,7 @@ final class Monitor:ObservableObject {
     private var request:Task<Void,Never>?
     func start() {
         if timer == nil {
+            refresh.showingDetails = true
             timer=Timer.scheduledTimer(withTimeInterval:2,repeats:true){ [weak self] _ in
                 Task { @MainActor in self?.sample() }
             }
@@ -36,6 +24,7 @@ final class Monitor:ObservableObject {
         }
     }
     func stop() {
+        refresh.showingDetails = false
         timer?.invalidate()
         timer=nil
         reading=nil
@@ -43,18 +32,19 @@ final class Monitor:ObservableObject {
         status=""
     }
     func sample() {
-        guard !busy else {return}
+        guard !busy, refresh.active else {return}
         busy=true
         Task {
-            let current=await Task.detached(priority:.utility){Power(PSRead())}.value
+            let current=await Power.measure()
             busy=false
-            if timer != nil {reading=current}
+            if timer != nil {
+                reading=current
+                refresh.observe(current)
+            }
         }
     }
     func reload(){
-        checkWidgets()
-        WidgetCenter.shared.reloadTimelines(ofKind:"PowerSankey.Branches.Flow")
-        status="已请求系统更新小组件"
+        status = refresh.request("manual") ? "已请求系统更新小组件" : "刚刚已请求更新"
         request?.cancel()
         request=Task {
             try? await Task.sleep(for:.seconds(3))
@@ -95,8 +85,8 @@ struct Details:View {
             Divider()
             VStack(alignment:.leading,spacing:6) {
                 Link("原作 PowerSankey · @luyexuan0319",destination:URL(string:"https://github.com/luyexuan0319/PowerSankey")!)
-                Text("实时读数每 2 秒更新。桌面小组件由系统定时刷新。")
-                Text(monitor.status.isEmpty ? "关闭窗口后仍可按需采样，≈ 表示推算值。" : monitor.status)
+                Text("详情每 2 秒采样。点按小组件的时间可请求更新。")
+                Text(monitor.status.isEmpty ? "桌面由系统调度。时钟警示表示读数已旧，≈ 表示推算值。" : monitor.status)
             }.font(.callout).foregroundStyle(.secondary)
             HStack(spacing:10) {
 
@@ -123,18 +113,19 @@ final class Application:NSObject, NSApplicationDelegate,NSWindowDelegate {
         withExtendedLifetime(delegate){app.run()}
     }
     func applicationDidFinishLaunching(_ notification:Notification) {
-        PSListen()
-        checkWidgets()
-        WidgetCenter.shared.reloadTimelines(ofKind:"PowerSankey.Branches.Flow")
+        monitor.refresh.start()
         let login=NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword:AEKeyword(keyAELaunchedAsLogInItem)) != nil
         if !didOpenLink && !login && !CommandLine.arguments.contains("--background") { showDetails() }
     }
     func application(_ application:NSApplication,open urls:[URL]){
-        if let url=urls.first(where:{$0.scheme=="powersankeybranches" && $0.host=="live"}){
+        if urls.contains(refreshURL) {
+            didOpenLink = true
+            monitor.refresh.resample()
+        } else if let url=urls.first(where:{$0.scheme=="powersankeybranches" && $0.host=="live"}){
             monitor.useBars=url.path=="/bars"
             didOpenLink=true
             showDetails()
-            WidgetCenter.shared.reloadTimelines(ofKind:"PowerSankey.Branches.Flow")
+            monitor.refresh.request("openDetails")
         }
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {
@@ -142,6 +133,7 @@ final class Application:NSObject, NSApplicationDelegate,NSWindowDelegate {
         return true
     }
     private func showDetails(){
+        Logger(subsystem:"io.github.rhodri-miao.PowerSankeyWidgets", category:"host").notice("Showing details")
         if details == nil {
             let view=NSHostingView(rootView:Details(monitor:monitor))
             let window=NSWindow(contentRect:NSRect(origin:.zero,size:view.fittingSize),styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
@@ -164,7 +156,7 @@ final class Application:NSObject, NSApplicationDelegate,NSWindowDelegate {
         details?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         monitor.start()
-        checkWidgets()
+        monitor.refresh.checkWidgets()
     }
     func windowWillClose(_ notification:Notification){monitor.stop()}
     func windowDidMiniaturize(_ notification:Notification){monitor.stop()}

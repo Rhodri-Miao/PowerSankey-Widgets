@@ -28,7 +28,7 @@ struct Power:Sendable {
     var battery:Double? {metrics["battery"]}
     var percent:Double? {metrics["percent"].map{max(0,min(100,$0))}}
     var adapter:Double? {metrics["adapter"]}
-    var stamp:Date {Date(timeIntervalSince1970:metrics["stamp"] ?? Date().timeIntervalSince1970)}
+    var stamp:Date? {metrics["stamp"].flatMap { $0 > 0 ? Date(timeIntervalSince1970:$0) : nil }}
     var switching:Bool {metrics["sourceTransition"]==1}
     var charging:Bool {(battery ?? 0)>0.009 && metrics["plugged"] != 0 && !switching}
     var ac:Bool {metrics["plugged"]==1 || (adapter ?? 0)>0.025}

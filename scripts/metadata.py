@@ -4,12 +4,25 @@ import json,plistlib,sys
 app=Path(sys.argv[1])/'Contents'
 extension=app/'PlugIns/PowerFlowWidget.appex/Contents'
 version=sys.argv[2]
-base='io.github.rhodri-miao.PowerSankeyWidgets'
-common=dict(CFBundleName='PowerSankey Widgets',CFBundleDisplayName='PowerSankey Widgets',CFBundleDevelopmentRegion='zh-Hans',CFBundleLocalizations=['zh-Hans'],CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='1.0.0',CFBundleVersion=version,CFBundleSupportedPlatforms=['MacOSX'],LSMinimumSystemVersion='15.0',DTPlatformName='macosx')
-for path,vals in [(app,dict(CFBundleIdentifier=base,CFBundleExecutable='PowerSankeyWidgets',CFBundlePackageType='APPL',LSUIElement=True,LSMultipleInstancesProhibited=True,CFBundleIconFile='Branches.icns',CFBundleURLTypes=[dict(CFBundleURLName=base,CFBundleURLSchemes=['powersankeybranches'])])),(extension,dict(CFBundleIdentifier=base+'.Flow',CFBundleExecutable='PowerFlowWidget',CFBundlePackageType='XPC!',NSExtension={'NSExtensionPointIdentifier':'com.apple.widgetkit-extension'}))]:
- (path/'MacOS').mkdir(parents=True,exist_ok=True)
- (path/'Resources').mkdir(exist_ok=True)
- (path/'Info.plist').write_bytes(plistlib.dumps({**common,**vals}))
+linked = '--linked' in sys.argv[3:]
+base = 'io.github.rhodri-miao.PowerSankeyWidgets'
+name = 'PowerSankey Live' if linked else 'PowerSankey Widgets'
+executable = 'PowerSankeyLive' if linked else 'PowerSankeyWidgets'
+scheme = 'powersankeylive' if linked else 'powersankeybranches'
+common = dict(CFBundleName=name, CFBundleDisplayName=name,
+              CFBundleDevelopmentRegion='zh-Hans', CFBundleLocalizations=['zh-Hans'],
+              CFBundleInfoDictionaryVersion='6.0', CFBundleShortVersionString='1.1.0',
+              CFBundleVersion=version, CFBundleSupportedPlatforms=['MacOSX'],
+              LSMinimumSystemVersion='15.0', DTPlatformName='macosx')
+host = dict(CFBundleIdentifier=base, CFBundleExecutable=executable, CFBundlePackageType='APPL',
+            LSUIElement=True, LSMultipleInstancesProhibited=True, CFBundleIconFile='Branches.icns',
+            CFBundleURLTypes=[dict(CFBundleURLName=base, CFBundleURLSchemes=[scheme])])
+widget = dict(CFBundleIdentifier=base+'.Flow', CFBundleExecutable='PowerFlowWidget',
+              CFBundlePackageType='XPC!', NSExtension={'NSExtensionPointIdentifier':'com.apple.widgetkit-extension'})
+for path, vals in [(app, host), (extension, widget)]:
+    (path/'MacOS').mkdir(parents=True, exist_ok=True)
+    (path/'Resources').mkdir(exist_ok=True)
+    (path/'Info.plist').write_bytes(plistlib.dumps({**common, **vals}))
 # Emit the static AppIntents descriptor for a single widget with boolean parameters in CLI builds.
 def title(text):return dict(key=text,alternatives=[])
 def toggle(name,desc,default=True):

@@ -18,5 +18,5 @@ root = {"type": "file", "name": sys.argv[1] + "/module.modulemap",
 PY
   flags+=(-vfsoverlay "$PWD/build/overlay.yaml" -Xcc -ivfsoverlay -Xcc "$PWD/build/overlay.yaml")
 fi
-views=(Source/Power.swift Source/Face.swift Source/Diagram.swift
+views=(Source/Power.swift Source/Freshness.swift Source/Face.swift Source/Diagram.swift
        Source/BranchTree.swift Source/BranchInk.swift)

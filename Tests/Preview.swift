@@ -49,6 +49,7 @@ import AppKit
     }
     @MainActor static func main() throws {
         _ = NSApplication.shared
+        testFreshness()
         let fixture=Power(["system":16.0,"adapter":36.0,"battery":20.0,"plugged":1,"chip":8.0,"display":2.5,"other":5.5,"percent":66,"stamp":1710000000])
         let charge=Power(["system":30.7,"battery":24.2,"adapter":54.9,"plugged":1,"chip":17.4,"display":4.2,"wifi":0.2,"other":8.9,"percent":42,"derived":1,"cpu":12.2,"gpu":4.8,"dram":0.3,"ane":0.1])
         let dual=Power(["system":128.8,"battery":-40.7,"adapter":88.1,"plugged":1,"chip":108.9,"chipComplete":0,"display":2.8,"wifi":0.45,"usb":6.8,"percent":100,"derived":1])
@@ -81,7 +82,7 @@ import AppKit
                         c.labels=flags&2 != 0
                         c.timestamp=flags&4 != 0
                         c.bars=flags&8 != 0
-                        let face=PowerFace(data:dual,family:family,showBattery:c.battery,showLabels:c.labels,showTime:c.timestamp,useBars:c.bars)
+                        let face=PowerFace(data:dual,family:family,showBattery:c.battery,showLabels:c.labels,showTime:c.timestamp,useBars:c.bars,refreshLink:refreshURL)
                             .padding(margin).frame(width:w,height:h)
                             .environment(\.colorScheme,dark ? .dark : .light)
                         let renderer=ImageRenderer(content:face)
@@ -103,7 +104,7 @@ import AppKit
         let only=Power(["system":12.4,"battery":-12.4,"plugged":0,"percent":94])
         let two=Power(["system":12.4,"adapter":12.4,"plugged":1,"chip":10,"other":2.4,"percent":96])
         precondition(reference.mode=="联合供电" && reference.inputs.reversed().map(\.id)==["battery","adapter"])
-        let cases=[fixture,.sample,charge,dual,partial,none,fixture,six,reference,only,two]
+        let cases=[fixture,.sample,charge,dual,partial,none,fixture,six,reference,only,two,reference,reference]
         let sparse=Power(["system":18,"chip":0,"wifi":0.02,"other":17.98])
         let zero=Power(["system":0,"chip":0])
         checkGeometry([.sample,charge,dual,partial,none,transition,six,sparse,zero,reference,only,two])
@@ -113,7 +114,7 @@ import AppKit
             let p:CGFloat=idx==3 ? 19 : 16
             let row=HStack(alignment:.top,spacing:12) {
                 ForEach([WidgetFamily.systemSmall,.systemMedium,.systemLarge],id:\.self){ family in
-                    PowerFace(data:d,family:family,showBattery:idx != 6,showLabels:idx != 6,showTime:idx != 6,useBars:bars)
+                    PowerFace(data:d,family:family,showBattery:idx != 6,showLabels:idx != 6,showTime:idx != 6 && idx != 12,useBars:bars,stale:idx >= 11,refreshLink:refreshURL)
                         .padding(p).frame(width:family == .systemSmall ? 164 : 344,height:family == .systemLarge ? 344 : 164)
                         .background(RoundedRectangle(cornerRadius:26,style:.continuous).fill(Color.primary.opacity(0.11)))
                 }

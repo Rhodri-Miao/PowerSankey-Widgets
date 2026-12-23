@@ -6,13 +6,31 @@ struct PowerFace: View {
     let data:Power
     let family:WidgetFamily
     var showBattery=true, showLabels=true, showTime=true, useBars=false
+    var stale = false
+    var refreshLink: URL?
+    var showSeconds = false
     private var small:Bool {family == .systemSmall}
     private var large:Bool {family == .systemLarge}
     private var hasCharge:Bool {showBattery && data.percent != nil}
     private var time:String {
+        guard let stamp = data.stamp else { return "—" }
         let f=DateFormatter()
-        f.dateFormat="HH:mm"
-        return f.string(from:data.stamp)
+        f.dateFormat = showSeconds ? "HH:mm:ss" : "HH:mm"
+        return f.string(from:stamp)
+    }
+    private var warning: some View {
+        Image(systemName:"clock.badge.exclamationmark")
+            .font(.caption).accessibilityLabel("读数已旧")
+    }
+    private var timeLabel: some View {
+        HStack(spacing: 3) {
+            if stale { warning }
+            Text(verbatim:time).monospacedDigit()
+        }
+        .foregroundStyle(showSeconds ? AnyShapeStyle(.primary.opacity(0.68)) : AnyShapeStyle(.secondary))
+        .contentShape(Rectangle())
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel(stale ? "读数已旧，采样时间 \(time)" : "采样时间 \(time)")
     }
     private var status:some View {
         HStack(spacing:small ? 5 : 12){
@@ -23,15 +41,24 @@ struct PowerFace: View {
                 }.accessibilityElement(children:.combine)
             }
             if small {Spacer(minLength:0)}
-            if showTime {Text(verbatim:time).monospacedDigit().foregroundStyle(.secondary).accessibilityLabel("采样时间 \(time)")}
+            if showTime {
+                if let refreshLink {
+                    Link(destination: refreshLink) { timeLabel }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("请求更新小组件")
+                } else {
+                    timeLabel
+                }
+            }
         }.font(large ? .body : small ? .subheadline : .callout)
     }
     private var reading:some View {
         HStack(alignment:.firstTextBaseline,spacing:3){
             Text(verbatim:data.totalLabel).font(large ? .largeTitle : small ? .title2 : .title).monospacedDigit()
-            Text(verbatim:"W").font(large ? .title2 : .body).foregroundStyle(.secondary)
+            Text(verbatim:"W").font(large ? .title2 : .body).foregroundStyle(showSeconds ? AnyShapeStyle(.primary.opacity(0.68)) : AnyShapeStyle(.secondary))
+            if stale && !showTime { warning }
         }
-        .accessibilityElement(children:.ignore).accessibilityLabel("整机功率 \(data.totalLabel) 瓦")
+        .accessibilityElement(children:.ignore).accessibilityLabel(stale && !showTime ? "读数已旧，整机功率 \(data.totalLabel) 瓦" : "整机功率 \(data.totalLabel) 瓦")
     }
     private var headlineIcon:String {
         if useBars {

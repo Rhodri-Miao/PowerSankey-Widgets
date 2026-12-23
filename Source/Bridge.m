@@ -2,16 +2,23 @@
 #import "Sensors/Sampler.h"
 #import "Sensors/PowerFlow.h"
 static NSString *const request=@"io.github.rhodri-miao.PowerSankeyWidgets.request";
+static NSString *const preview=@"io.github.rhodri-miao.PowerSankeyWidgets.preview";
 static NSString *const answer=@"io.github.rhodri-miao.PowerSankeyWidgets.snapshot";
 static PFSampler *sampler;
 static NSDictionary *last;
 static NSDate *lastDate;
+// Both the app and the extension may be their own sampler. Only reuse
+// a genuine result from this process under the sampler lock.
+static BOOL reusable(NSTimeInterval age) {
+    return last[@"stamp"] && age >= 0 && age < 0.85;
+}
 void PSReset(void){ @synchronized(PFSampler.class) { [sampler resetWindow]; last=nil; lastDate=nil; } }
 NSDictionary *PSRead(void) {
     @synchronized(PFSampler.class){
-        if (last && -lastDate.timeIntervalSinceNow<0.85) return last;
+        NSTimeInterval age = -lastDate.timeIntervalSinceNow;
+        if (reusable(age)) return last;
         if(!sampler) sampler=[PFSampler new];
-        if(!lastDate || -lastDate.timeIntervalSinceNow>8){
+        if(!lastDate || age<0 || age>8){
             [sampler resetWindow];[sampler sample];[NSThread sleepForTimeInterval:0.72];
         }
         NSDictionary *raw=[sampler sample];PFFlow f=PFCompute(raw);
@@ -25,19 +32,30 @@ NSDictionary *PSRead(void) {
     }
 }
 #ifndef WIDGET
-void PSListen(void){
+void PSListen(void (^served)(NSDictionary<NSString *, NSNumber *> *)){
     static dispatch_queue_t queue;
     queue=dispatch_queue_create("io.github.rhodri-miao.PowerSankeyWidgets.read",DISPATCH_QUEUE_SERIAL);
-    [NSDistributedNotificationCenter.defaultCenter addObserverForName:request object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note){
+    void (^respond)(NSNotification *) = ^(NSNotification *note){
         NSString *token=note.object;
         if(![token isKindOfClass:NSString.class]||token.length!=36||![[NSUUID alloc] initWithUUIDString:token])return;
+        BOOL timeline = [note.name isEqual:request];
         dispatch_async(queue,^{@autoreleasepool{
-            [NSDistributedNotificationCenter.defaultCenter postNotificationName:answer object:token userInfo:PSRead() deliverImmediately:YES];
+            NSDictionary *value = PSRead();
+            [NSDistributedNotificationCenter.defaultCenter postNotificationName:answer object:token userInfo:value deliverImmediately:YES];
+            if (timeline) dispatch_async(dispatch_get_main_queue(), ^{ served(value); });
         }});
-    }];
+    };
+    for (NSString *name in @[request,preview]) {
+        [NSDistributedNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:respond];
+    }
 }
 #endif
-NSDictionary *PSRequest(void) {
+NSDictionary *PSRequest(BOOL timeline) {
+    // Reuse a recent local fallback across back-to-back requests for
+    // different widgets instead of paying a second host timeout.
+    @synchronized(PFSampler.class) {
+        if (reusable(-lastDate.timeIntervalSinceNow)) return last;
+    }
     NSString *token=NSUUID.UUID.UUIDString;
     dispatch_semaphore_t sem=dispatch_semaphore_create(0);
     __block NSDictionary *received=nil;
@@ -50,10 +68,15 @@ NSDictionary *PSRequest(void) {
             if([value isKindOfClass:NSNumber.class]&&isfinite(value.doubleValue)&&
                 ([k isEqual:@"stamp"]?fabs(NSDate.date.timeIntervalSince1970-value.doubleValue)<10:fabs(value.doubleValue)<1000))result[k]=value;
         }
-        if(result[@"stamp"]){received=[result copy];dispatch_semaphore_signal(sem);}
+        if(result[@"stamp"]){
+            @synchronized(token) { received=[result copy]; }
+            dispatch_semaphore_signal(sem);
+        }
     }];
-    [center postNotificationName:request object:token userInfo:nil deliverImmediately:YES];
-    dispatch_semaphore_wait(sem,dispatch_time(DISPATCH_TIME_NOW,1800*NSEC_PER_MSEC));
+    // Keep posts from the sandboxed widget free of userInfo.
+    [center postNotificationName:(timeline ? request : preview) object:token userInfo:nil deliverImmediately:YES];
+    long timeout=dispatch_semaphore_wait(sem,dispatch_time(DISPATCH_TIME_NOW,1800*NSEC_PER_MSEC));
     [center removeObserver:observer];
-    return received?:PSRead();
+    if (!timeout) { @synchronized(token) { return received; } }
+    return PSRead();
 }

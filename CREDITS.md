@@ -14,7 +14,7 @@
 
 ## PowerSankey Widgets
 
-[**@Rhodri-Miao**](https://github.com/Rhodri-Miao) 维护这款非官方 macOS 小组件。无叶树枝、单色高光、功率条、原生小组件布局、编辑选项、配套应用和构建工具由本项目提供。
+[**@Rhodri-Miao**](https://github.com/Rhodri-Miao) 维护这款非官方 macOS 小组件。无叶树枝、单色高光、功率条、原生小组件布局、编辑选项、两秒采样调度、透明图表联动、登录重连和构建工具由本项目提供。
 
 [MIT 许可证](LICENSE) 适用于本仓库的原创代码。PowerSankey 的名称、图标、原程序和外部源码包的权利归各自权利人所有。本仓库不为上游文件或包含上游代码的本地构建产物授予额外的再分发许可。
 
