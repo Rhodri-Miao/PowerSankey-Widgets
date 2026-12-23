@@ -22,6 +22,7 @@ import os
     private var click: PlateLink?
     private var event: (TileSize,[Bool])?
     private var didLaunch = false
+    private var openedFromWidget = false
     private var asleep = false
     private var inactive = false
     private var fetching = false
@@ -78,6 +79,11 @@ import os
         followTimer?.tolerance = 0.06
         log.notice("Checking native configuration. Existing binding=\(self.binding != nil,privacy:.public) displayAsleep=\(self.asleep,privacy:.public)")
         reconcile()
+        // A manual first launch from Applications should have visible feedback.
+        // Login items, the installer and widget deep links start quietly.
+        if !openedFromWidget && !state.login && !CommandLine.arguments.contains("--background") {
+            showDetails()
+        }
     }
 
     @objc private func changed(_ notification:Notification) {
@@ -138,7 +144,7 @@ import os
                 guard list.count == 1, let info = list.first,
                       let size = TileSize.allCases.first(where: { $0.family == info.family }) else {
                     log.notice("Matching WidgetKit configurations=\(list.count,privacy:.public)")
-                    hide(list.isEmpty ? "请在桌面添加「实时功率流」。" : "请只保留一个「实时功率流」。")
+                    hide(list.isEmpty ? "在桌面右键选「编辑小组件」，搜索 PowerSankey Live。" : "请只保留一个「实时功率流」。")
                     click = nil
                     return
                 }
@@ -283,6 +289,7 @@ import os
     }
     func application(_ application:NSApplication,open urls:[URL]) {
         guard let url = urls.first, let link = PlateLink(url:url,point:NSEvent.mouseLocation) else { return }
+        openedFromWidget = true
         if url.query == "connect=1" {
             UserDefaults.standard.removeObject(forKey:buildKey)
             event = nil

@@ -11,7 +11,7 @@ executable = 'PowerSankeyLive' if linked else 'PowerSankeyWidgets'
 scheme = 'powersankeylive' if linked else 'powersankeybranches'
 common = dict(CFBundleName=name, CFBundleDisplayName=name,
               CFBundleDevelopmentRegion='zh-Hans', CFBundleLocalizations=['zh-Hans'],
-              CFBundleInfoDictionaryVersion='6.0', CFBundleShortVersionString='1.1.0',
+              CFBundleInfoDictionaryVersion='6.0', CFBundleShortVersionString='1.1.1',
               CFBundleVersion=version, CFBundleSupportedPlatforms=['MacOSX'],
               LSMinimumSystemVersion='15.0', DTPlatformName='macosx')
 host = dict(CFBundleIdentifier=base, CFBundleExecutable=executable, CFBundlePackageType='APPL',

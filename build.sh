@@ -1,14 +1,23 @@
 #!/bin/bash
 set -euo pipefail
-if [[ $# -lt 1 || $# -gt 2 || ( $# -eq 2 && "$2" != --classic ) ]]; then
-  echo "Usage: ./build.sh --fetch|SOURCE_ZIP [--classic]" >&2
+if [[ $# -gt 2 || ( $# -eq 2 && "$2" != --classic ) || ( $# -gt 0 && "$1" == --classic ) ]]; then
+  echo "Usage: ./build.sh  |  ./build.sh --fetch|SOURCE_ZIP [--classic]" >&2
   exit 2
 fi
-source_zip="$1"
-if [[ "$source_zip" != --fetch && "$source_zip" != /* ]]; then source_zip="$PWD/$source_zip"; fi
+source_zip="${1:-}"
+if [[ -n "$source_zip" && "$source_zip" != --fetch && "$source_zip" != /* ]]; then source_zip="$PWD/$source_zip"; fi
 cd "$(dirname "$0")"
 source scripts/toolchain.sh
-python3 scripts/upstream.py "$source_zip"
+if [[ -z "$source_zip" ]]; then
+  sources=(Telemetry/Local.m)
+  notice=THIRD-PARTY-NOTICES.txt
+  provider=local
+else
+  python3 scripts/upstream.py "$source_zip"
+  sources=(build/vendor/Sensors/{Sampler,PowerFlow,Localization}.m Source/Bridge.m)
+  notice=build/vendor/THIRD-PARTY-NOTICES.txt
+  provider=upstream
+fi
 mkdir -p build/obj build/Branches.iconset
 # Package into a fresh directory so changing modes cannot leave an old executable behind.
 dest="build/PowerSankey Widgets.app"
@@ -16,9 +25,9 @@ stage="$(mktemp -d build/package.XXXXXX)"
 app="$stage/new.bundlebackup"
 ext="$app/Contents/PlugIns/PowerFlowWidget.appex"
 mode="${2:---linked}"
-python3 scripts/metadata.py "$app" 2 "$mode"
+python3 scripts/metadata.py "$app" 3 "$mode"
 for target_dir in "$app" "$ext"; do
-  cp LICENSE CREDITS.md build/vendor/THIRD-PARTY-NOTICES.txt "$target_dir/Contents/Resources/"
+  cp LICENSE CREDITS.md "$notice" "$target_dir/Contents/Resources/"
 done
 
 swiftc "${flags[@]}" Source/{Power,BranchTree,BranchInk}.swift scripts/Icon.swift -o build/icon
@@ -26,12 +35,13 @@ swiftc "${flags[@]}" Source/{Power,BranchTree,BranchInk}.swift scripts/Icon.swif
 iconutil -c icns build/Branches.iconset -o "$app/Contents/Resources/Branches.icns"
 
 objects=()
-for src in build/vendor/Sensors/{Sampler,PowerFlow,Localization}.m Source/Bridge.m; do
+for src in "${sources[@]}"; do
   object="build/obj/$(basename "$src" .m).o"
-  clang -target "$target" -isysroot "$sdk" -Ibuild/vendor -fobjc-arc -O2 -c "$src" -o "$object"
+  clang -target "$target" -isysroot "$sdk" -ISource -Ibuild/vendor -fobjc-arc -O2 -c "$src" -o "$object"
   objects+=("$object")
 done
 sensors=(-import-objc-header Source/Bridge.h -framework IOKit "${objects[@]}")
+if [[ $provider == local ]]; then sensors+=(-lIOReport); fi
 if [[ "$mode" == --linked ]]; then
   # Keep the configuration intent in the extension. The host receives display options only.
   swiftc "${flags[@]}" -application-extension -module-name PowerFlowWidget "${views[@]}" \
@@ -52,4 +62,5 @@ codesign --verify --deep --strict "$app"
 if [[ -e "$dest" || -L "$dest" ]]; then mv "$dest" "$stage/previous.bundlebackup"; fi
 mv "$app" "$dest"
 rmdir "$stage" 2>/dev/null || true
-echo "Local build ready ($mode): $dest"
+echo "$provider" > build/obj/provider
+echo "Local build ready ($mode, $provider): $dest"

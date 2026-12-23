@@ -43,7 +43,7 @@ struct LinkedDetails: View {
             }.frame(width:370,height:310)
             Divider()
             Text(state.message).font(.callout)
-            Text("右键点按桌面小组件可编辑图表。关闭详情后继续采样。")
+            Text("添加一个「实时功率流」，点按连接，右键编辑。")
                 .font(.callout).foregroundStyle(.secondary)
             Link("原作 PowerSankey · @luyexuan0319",destination:URL(string:"https://github.com/luyexuan0319/PowerSankey")!)
                 .font(.callout)

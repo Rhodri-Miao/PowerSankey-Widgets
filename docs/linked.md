@@ -21,7 +21,7 @@
 
 ## 如何验证
 
-按[安装步骤](../README.md#安装或升级联动版)构建联动版。功率采样与计算依赖来自原作者 [@luyexuan0319 的 PowerSankey](https://github.com/luyexuan0319/PowerSankey)。
+按[使用说明](../README.md)安装 DMG 或自行构建。默认采样模块独立实现，`--fetch` 可选路径使用原作者 [@luyexuan0319 的 PowerSankey](https://github.com/luyexuan0319/PowerSankey) 采样源码。
 
 - 运行 `./test.sh` 检查各尺寸和外观、配置编码、旧设置读取、登录时桌面延迟、窗口位置变化和匹配冲突。
 - 构建后运行 `./test-live.sh` 查看传感器时间戳间隔，并检查暂停和恢复。首个间隔包含采样器预热的影响。测试不更改登录项。
